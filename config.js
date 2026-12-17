@@ -6,6 +6,6 @@
 // কী না বসালেও অডিয়াসের গান চলবে।
 
 window.APP_CONFIG = {
-  YOUTUBE_API_KEY: "",
+  YOUTUBE_API_KEY: "AIzaSyBaEQpCxVlI4sgRwEthX6qfVP3msTaoVCs",
   JAMENDO_CLIENT_ID: "",
 };
