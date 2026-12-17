@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 300" preserveAspectRatio="xMaxYMid slice">
+  <g fill="none" stroke="#ffffff" stroke-linecap="round" stroke-width="3">
+    <path d="M0 220 C120 120 220 320 340 200 S560 80 800 190" stroke-opacity="0.2"/>
+    <path d="M0 250 C140 160 260 330 380 230 S600 120 800 230" stroke-opacity="0.13"/>
+    <path d="M0 190 C100 90 240 290 360 170 S580 50 800 160" stroke-opacity="0.1"/>
+  </g>
+  <g fill="#ffffff" fill-opacity="0.16">
+    <rect x="610" y="120" width="16" height="80" rx="8"/>
+    <rect x="640" y="80" width="16" height="160" rx="8"/>
+    <rect x="670" y="50" width="16" height="220" rx="8"/>
+    <rect x="700" y="100" width="16" height="120" rx="8"/>
+    <rect x="730" y="70" width="16" height="180" rx="8"/>
+    <rect x="760" y="130" width="16" height="70" rx="8"/>
+  </g>
+</svg>

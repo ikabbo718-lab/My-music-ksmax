@@ -1,44 +1,166 @@
 <!DOCTYPE html>
-<html lang="bn">
+<html lang="bn" data-theme="dark" data-accent="violet">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>ওয়েব অ্যাপ</title>
+  <meta name="theme-color" content="#0b0b12">
   <link rel="icon" href="images/logo.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="images/icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header>
-    <img src="images/logo.svg" alt="logo" width="36" height="36">
-    <h1>ওয়েব অ্যাপ</h1>
+
+  <!-- আইকন সংগ্রহ -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v10a1 1 0 0 1-1 1h-5v-7H9v7H4a1 1 0 0 1-1-1z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></symbol>
+    <symbol id="i-feed" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></symbol>
+    <symbol id="i-gallery" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v3h16v-3"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="M6 5l9 7-9 7zM17 5h2v14h-2z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-prev" viewBox="0 0 24 24"><path d="M18 5l-9 7 9 7zM5 5h2v14H5z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+    <symbol id="i-minimize" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+  </svg>
+
+  <header class="topbar">
+    <img src="images/logo.svg" alt="" width="32" height="32">
+    <span class="brand">ওয়েব অ্যাপ</span>
   </header>
 
   <main>
-    <form id="search-form">
-      <input id="query" type="search" placeholder="গান বা শিল্পীর নাম লিখুন" required>
-      <button type="submit">খুঁজুন</button>
-    </form>
-
-    <p id="status"></p>
-
-    <section id="player-section" hidden>
-      <div class="player-box">
-        <iframe id="player" allow="autoplay; encrypted-media" allowfullscreen></iframe>
+    <!-- হোম -->
+    <section id="view-home" class="view">
+      <div class="hero">
+        <p id="hero-hi" class="hero-hi">শুভ সন্ধ্যা</p>
+        <h2>আজ কী শুনবেন?</h2>
+        <button class="btn" type="button" data-go="search">গান খুঁজুন</button>
       </div>
-      <p id="now-playing"></p>
+
+      <div class="sec-head"><h3>ট্রেন্ডিং <span id="home-region"></span></h3></div>
+      <div id="home-trending" class="hscroll"></div>
+
+      <div class="sec-head"><h3>সাম্প্রতিক শোনা</h3></div>
+      <div id="home-recent" class="list"></div>
+
+      <div class="sec-head">
+        <h3>আমার প্লেলিস্ট</h3>
+        <button class="link" type="button" data-go="gallery">সব দেখুন</button>
+      </div>
+      <div id="home-playlist" class="hscroll"></div>
     </section>
 
-    <div class="columns">
-      <section>
-        <h2>ফলাফল</h2>
-        <ul id="results" class="list"></ul>
-      </section>
-      <section>
-        <h2>আমার প্লেলিস্ট</h2>
-        <ul id="playlist" class="list"></ul>
-      </section>
-    </div>
+    <!-- সার্চ -->
+    <section id="view-search" class="view">
+      <h2 class="view-title">সার্চ</h2>
+      <form id="search-form" class="search-form" autocomplete="off">
+        <input id="query" type="search" placeholder="গান বা শিল্পীর নাম" aria-label="সার্চ" required>
+        <button class="btn" type="submit">খুঁজুন</button>
+      </form>
+      <div id="search-chips" class="chips"></div>
+      <div id="search-results" class="list"></div>
+    </section>
+
+    <!-- ফিড -->
+    <section id="view-feed" class="view">
+      <h2 class="view-title">ফিড</h2>
+      <p class="note">এখন যে গানগুলো জনপ্রিয়। অঞ্চল বদলে দেখুন।</p>
+      <div id="feed-chips" class="chips"></div>
+      <div id="feed-list" class="feed"></div>
+    </section>
+
+    <!-- গ্যালারি -->
+    <section id="view-gallery" class="view">
+      <h2 class="view-title">গ্যালারি <small id="gallery-count"></small></h2>
+      <div id="gallery-actions" class="actions" hidden>
+        <button id="gallery-play" class="btn small" type="button">সব চালান</button>
+        <button id="gallery-shuffle" class="btn small ghost" type="button">এলোমেলো</button>
+      </div>
+      <div id="gallery-grid" class="grid"></div>
+    </section>
+
+    <!-- ডাউনলোডস -->
+    <section id="view-downloads" class="view">
+      <h2 class="view-title">ডাউনলোডস</h2>
+      <div id="dl-tabs" class="seg">
+        <button class="seg-btn on" type="button" data-tab="mine">আমার ফাইল</button>
+        <button class="seg-btn" type="button" data-tab="free">ফ্রি গান</button>
+      </div>
+
+      <div id="dl-mine">
+        <p class="note">আপনার নিজের গানের ফাইল এখানে যোগ করুন। ফাইল শুধু এই ব্রাউজারে থাকে, ইন্টারনেট ছাড়াই চলে।</p>
+        <label class="btn" for="file-input">+ গান যোগ করুন</label>
+        <input id="file-input" type="file" accept="audio/*" multiple hidden>
+        <div id="local-list" class="list"></div>
+      </div>
+
+      <div id="dl-free" hidden>
+        <p class="note">ক্রিয়েটিভ কমন্স লাইসেন্সের ফ্রি গান (Internet Archive থেকে)। ডাউনলোডের আগে লাইসেন্সের শর্ত দেখে নিন। ডাউনলোড না হলে খোলা পেজে থ্রি-ডট মেনু থেকে সেভ করুন।</p>
+        <form id="free-form" class="search-form" autocomplete="off">
+          <input id="free-q" type="search" placeholder="যেমন: piano, lofi, folk" aria-label="ফ্রি গান খুঁজুন" required>
+          <button class="btn" type="submit">খুঁজুন</button>
+        </form>
+        <div id="free-list" class="list"></div>
+      </div>
+    </section>
+
+    <!-- সেটিংস -->
+    <section id="view-settings" class="view">
+      <h2 class="view-title">সেটিংস</h2>
+      <div id="settings-body"></div>
+    </section>
   </main>
+
+  <!-- প্লেয়ার -->
+  <div id="player" class="mini" hidden>
+    <div class="media">
+      <div id="yt-holder"><div id="yt-player"></div></div>
+      <div id="audio-cover" hidden><img id="cover-img" src="images/cover.svg" alt=""></div>
+    </div>
+    <div class="pl-body">
+      <div class="pl-meta">
+        <div id="pl-title" class="pl-title">—</div>
+        <div id="pl-sub" class="pl-sub"></div>
+      </div>
+      <div class="seek-row">
+        <span id="pl-cur">0:00</span>
+        <input id="pl-seek" type="range" min="0" max="1000" value="0" aria-label="সময়">
+        <span id="pl-dur">0:00</span>
+      </div>
+      <div class="ctrl-row">
+        <button id="pl-prev" class="icon-btn" type="button" aria-label="আগের গান"><svg class="ic"><use href="#i-prev"/></svg></button>
+        <button id="pl-play" class="icon-btn big" type="button" aria-label="চালান বা থামান"><svg class="ic"><use href="#i-play"/></svg></button>
+        <button id="pl-next" class="icon-btn" type="button" aria-label="পরের গান"><svg class="ic"><use href="#i-next"/></svg></button>
+        <span class="spacer"></span>
+        <button id="pl-size" class="icon-btn" type="button" aria-label="বড় বা ছোট করুন"><svg class="ic"><use href="#i-expand"/></svg></button>
+        <button id="pl-close" class="icon-btn" type="button" aria-label="বন্ধ করুন"><svg class="ic"><use href="#i-close"/></svg></button>
+      </div>
+      <div class="queue-wrap">
+        <h3>কিউ</h3>
+        <div id="pl-queue" class="list"></div>
+      </div>
+    </div>
+  </div>
+
+  <nav id="tabbar" class="tabbar" aria-label="প্রধান মেনু">
+    <button class="tab active" type="button" data-view="home"><svg class="ic"><use href="#i-home"/></svg><span>হোম</span></button>
+    <button class="tab" type="button" data-view="search"><svg class="ic"><use href="#i-search"/></svg><span>সার্চ</span></button>
+    <button class="tab" type="button" data-view="feed"><svg class="ic"><use href="#i-feed"/></svg><span>ফিড</span></button>
+    <button class="tab" type="button" data-view="gallery"><svg class="ic"><use href="#i-gallery"/></svg><span>গ্যালারি</span></button>
+    <button class="tab" type="button" data-view="downloads"><svg class="ic"><use href="#i-download"/></svg><span>ডাউনলোডস</span></button>
+    <button class="tab" type="button" data-view="settings"><svg class="ic"><use href="#i-settings"/></svg><span>সেটিংস</span></button>
+  </nav>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <audio id="audio" preload="none"></audio>
 
   <script src="script.js"></script>
 </body>
