@@ -65,6 +65,7 @@
         <input id="query" type="search" placeholder="গান বা শিল্পীর নাম" aria-label="সার্চ" required>
         <button class="btn" type="submit">খুঁজুন</button>
       </form>
+      <div id="search-source" class="seg"></div>
       <div id="search-chips" class="chips"></div>
       <div id="search-results" class="list"></div>
     </section>
@@ -72,7 +73,8 @@
     <!-- ফিড -->
     <section id="view-feed" class="view">
       <h2 class="view-title">ফিড</h2>
-      <p class="note">এখন যে গানগুলো জনপ্রিয়। অঞ্চল বদলে দেখুন।</p>
+      <p class="note">এখন যে গানগুলো জনপ্রিয়। উৎস বদলে দেখুন।</p>
+      <div id="feed-sources" class="seg"></div>
       <div id="feed-chips" class="chips"></div>
       <div id="feed-list" class="feed"></div>
     </section>
@@ -103,7 +105,7 @@
       </div>
 
       <div id="dl-free" hidden>
-        <p class="note">ক্রিয়েটিভ কমন্স লাইসেন্সের ফ্রি গান (Internet Archive থেকে)। ডাউনলোডের আগে লাইসেন্সের শর্ত দেখে নিন। ডাউনলোড না হলে খোলা পেজে থ্রি-ডট মেনু থেকে সেভ করুন।</p>
+        <p class="note">জামেন্ডোর ক্রিয়েটিভ কমন্স লাইসেন্সের ফ্রি গান। যে গানের শিল্পী অনুমতি দিয়েছেন, শুধু সেটাতেই ডাউনলোড বাটন আসবে। লাইসেন্সের শর্ত দেখে নিন।</p>
         <form id="free-form" class="search-form" autocomplete="off">
           <input id="free-q" type="search" placeholder="যেমন: piano, lofi, folk" aria-label="ফ্রি গান খুঁজুন" required>
           <button class="btn" type="submit">খুঁজুন</button>
@@ -162,6 +164,7 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <audio id="audio" preload="none"></audio>
 
+  <script src="config.js"></script>
   <script src="script.js"></script>
 </body>
 </html>

@@ -1,6 +1,15 @@
 "use strict";
 
 /* =====================================================
+   কনফিগ (config.js থেকে আসে)
+   ===================================================== */
+const CFG = window.APP_CONFIG || {};
+const YT_KEY = String(CFG.YOUTUBE_API_KEY || "").trim();
+const JAMENDO_ID = String(CFG.JAMENDO_CLIENT_ID || "").trim();
+const APP_NAME = "WebApp";
+const SOURCES = { youtube: "ইউটিউব", jamendo: "জামেন্ডো", audius: "অডিয়াস" };
+
+/* =====================================================
    ছোট সাহায্যকারী ফাংশন
    ===================================================== */
 const NS = "http://www.w3.org/2000/svg";
@@ -78,6 +87,14 @@ function btn(iconName, label, fn) {
   );
 }
 
+function openLink(url) {
+  if (!/^https?:\/\//.test(url || "")) return;
+  const a = h("a", { href: url, target: "_blank", rel: "noopener", download: "" });
+  document.body.append(a);
+  a.click();
+  a.remove();
+}
+
 let toastTimer = null;
 function toast(msg) {
   const t = $("#toast");
@@ -121,6 +138,8 @@ const ACCENTS = { violet: ["#7c5cff", "বেগুনি"], mint: ["#1fd1a5", "
 let settings = Object.assign({ region: "BD", accent: "violet", theme: "dark" }, store.get("settings", {}));
 let playlist = store.get("playlist", []);
 let history = store.get("history", []);
+let searchSource = store.get("searchSource", "youtube");
+if (!SOURCES[searchSource]) searchSource = "youtube";
 
 function applySettings() {
   const root = document.documentElement;
@@ -142,7 +161,10 @@ const slim = (s) => ({
   thumbnail: s.thumbnail || "",
   kind: s.kind || "yt",
   url: s.url,
+  trackId: s.trackId,
   fileId: s.fileId,
+  download: s.download,
+  license: s.license,
 });
 
 function addToPlaylist(song) {
@@ -167,38 +189,230 @@ function addHistory(song) {
 }
 
 /* =====================================================
-   সার্ভারের এপিআই কল
+   গানের উৎস ১: ইউটিউব ডেটা এপিআই (শুধু খোঁজা, চালায় ইউটিউবের প্লেয়ার)
    ===================================================== */
-async function api(path, params) {
+const netErr = () => new Error("সংযোগ হয়নি। ইন্টারনেট দেখুন।");
+
+function decode(s) {
+  return String(s || "")
+    .replace(/&#(\d+);/g, (m, n) => String.fromCharCode(Number(n)))
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+}
+
+function ytMessage(reason, fallback) {
+  if (reason === "quotaExceeded") return "আজকের ইউটিউব কোটা শেষ। কাল আবার চেষ্টা করুন।";
+  if (reason === "keyInvalid" || reason === "API_KEY_INVALID") return "ইউটিউব এপিআই কী ঠিক নয়। config.js দেখুন।";
+  if (reason === "ipRefererBlocked" || reason === "forbidden") return "এই কী-তে এই ওয়েবসাইটের অনুমতি নেই। গুগল ক্লাউডে ওয়েবসাইট সীমা দেখুন।";
+  return fallback || "ইউটিউব এপিআই সমস্যা";
+}
+
+async function ytFetch(endpoint, params) {
+  if (!YT_KEY) throw new Error("config.js ফাইলে ইউটিউব এপিআই কী বসানো হয়নি।");
   let res;
   try {
-    res = await fetch(path + "?" + new URLSearchParams(params));
+    res = await fetch(
+      "https://www.googleapis.com/youtube/v3/" + endpoint + "?" + new URLSearchParams(Object.assign({}, params, { key: YT_KEY }))
+    );
   } catch (e) {
-    throw new Error("সার্ভারের সাথে যোগাযোগ হয়নি। ইন্টারনেট দেখুন।");
+    throw netErr();
   }
   let data = {};
   try {
     data = await res.json();
   } catch (e) {
-    /* JSON না এলে নিচে সাধারণ বার্তা যাবে */
+    /* JSON না এলে নিচে সাধারণ বার্তা */
   }
-  if (!res.ok) throw new Error(data.error || "সমস্যা হয়েছে (কোড " + res.status + ")");
+  if (!res.ok) {
+    const e = data.error || {};
+    const reason = e.errors && e.errors[0] && e.errors[0].reason;
+    const err = new Error(ytMessage(reason, e.message));
+    err.reason = reason;
+    throw err;
+  }
   return data;
 }
 
+function ytThumb(t) {
+  const x = t && (t.medium || t.high || t.default);
+  return (x && x.url) || "";
+}
+
+async function ytSearch(q) {
+  const d = await ytFetch("search", {
+    part: "snippet",
+    type: "video",
+    videoCategoryId: "10",
+    videoEmbeddable: "true",
+    maxResults: "15",
+    q: q,
+  });
+  return (d.items || [])
+    .filter((i) => i.id && i.id.videoId)
+    .map((i) => ({
+      id: i.id.videoId,
+      title: decode(i.snippet.title),
+      channel: decode(i.snippet.channelTitle),
+      thumbnail: ytThumb(i.snippet.thumbnails),
+      kind: "yt",
+    }));
+}
+
+async function ytTrending(region) {
+  const base = { part: "snippet,status", chart: "mostPopular", regionCode: region, maxResults: "25" };
+  let d;
+  try {
+    d = await ytFetch("videos", Object.assign({ videoCategoryId: "10" }, base));
+  } catch (e) {
+    // কিছু দেশে মিউজিক চার্ট নেই, তখন সাধারণ চার্ট
+    if (e.reason === "videoChartNotFound") d = await ytFetch("videos", base);
+    else throw e;
+  }
+  return (d.items || [])
+    .filter((i) => !i.status || i.status.embeddable !== false)
+    .map((i) => ({
+      id: i.id,
+      title: decode(i.snippet.title),
+      channel: decode(i.snippet.channelTitle),
+      thumbnail: ytThumb(i.snippet.thumbnails),
+      kind: "yt",
+    }));
+}
+
+/* =====================================================
+   গানের উৎস ২: জামেন্ডো (ফ্রি, ক্রিয়েটিভ কমন্স, পুরো গান শোনা ও ডাউনলোড)
+   ===================================================== */
+async function jamendoSongs(params) {
+  if (!JAMENDO_ID) throw new Error("config.js ফাইলে জামেন্ডো ক্লায়েন্ট আইডি বসানো হয়নি।");
+  let res;
+  try {
+    res = await fetch(
+      "https://api.jamendo.com/v3.0/tracks/?" +
+        new URLSearchParams(
+          Object.assign({ client_id: JAMENDO_ID, format: "json", limit: "20", imagesize: "300", audiodlformat: "mp32" }, params)
+        )
+    );
+  } catch (e) {
+    throw netErr();
+  }
+  let d = {};
+  try {
+    d = await res.json();
+  } catch (e) {
+    /* নিচে সাধারণ বার্তা */
+  }
+  if (!res.ok || (d.headers && d.headers.status === "failed")) {
+    throw new Error((d.headers && d.headers.error_message) || "জামেন্ডো থেকে গান আসেনি।");
+  }
+  return (d.results || [])
+    .filter((t) => t.audio)
+    .map((t) => ({
+      id: "jm:" + t.id,
+      title: t.name,
+      channel: t.artist_name || "",
+      thumbnail: t.image || "",
+      kind: "web",
+      url: t.audio,
+      download: t.audiodownload_allowed && t.audiodownload ? t.audiodownload : "",
+      license: t.license_ccurl || "",
+    }));
+}
+
+/* =====================================================
+   গানের উৎস ৩: অডিয়াস (ফ্রি, কী লাগে না)
+   ===================================================== */
+let audiusHost = null;
+
+async function getAudiusHost() {
+  if (audiusHost) return audiusHost;
+  try {
+    const r = await fetch("https://api.audius.co");
+    const d = await r.json();
+    const hosts = (d.data || []).filter((x) => /^https:\/\//.test(x));
+    if (hosts.length) audiusHost = hosts[Math.floor(Math.random() * hosts.length)];
+  } catch (e) {
+    /* নিচে ডিফল্ট হোস্ট */
+  }
+  if (!audiusHost) audiusHost = "https://api.audius.co";
+  return audiusHost;
+}
+
+async function audius(path, params) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const host = await getAudiusHost();
+    try {
+      const res = await fetch(host + "/v1" + path + "?" + new URLSearchParams(Object.assign({}, params, { app_name: APP_NAME })));
+      if (!res.ok) throw new Error("status " + res.status);
+      return await res.json();
+    } catch (e) {
+      audiusHost = attempt === 0 ? "https://api.audius.co" : null;
+    }
+  }
+  throw new Error("অডিয়াসের সাথে যোগাযোগ হয়নি।");
+}
+
+function audiusSongs(d, limit) {
+  return (d.data || [])
+    .filter((t) => t.is_streamable !== false)
+    .slice(0, limit)
+    .map((t) => ({
+      id: "au:" + t.id,
+      trackId: t.id,
+      title: t.title,
+      channel: (t.user && t.user.name) || "",
+      thumbnail: (t.artwork && (t.artwork["480x480"] || t.artwork["150x150"])) || "",
+      kind: "audius",
+    }));
+}
+
+/* =====================================================
+   উৎস অনুযায়ী খোঁজা ও ট্রেন্ডিং
+   ===================================================== */
+async function searchSongs(src, q) {
+  if (src === "youtube") return ytSearch(q);
+  if (src === "jamendo") return jamendoSongs({ search: q });
+  return audiusSongs(await audius("/tracks/search", { query: q }), 20);
+}
+
 const trendCache = {};
-async function getTrending(region) {
-  if (trendCache[region]) return trendCache[region];
-  const data = await api("/api/trending", { region });
-  trendCache[region] = data.songs;
-  return data.songs;
+async function getTrending(src, region) {
+  const key = src + ":" + (src === "youtube" ? region : "");
+  if (trendCache[key]) return trendCache[key];
+  let songs;
+  if (src === "youtube") songs = await ytTrending(region);
+  else if (src === "jamendo") songs = await jamendoSongs({ order: "popularity_week", limit: "25" });
+  else songs = audiusSongs(await audius("/tracks/trending", { time: "week" }), 25);
+  trendCache[key] = songs;
+  return songs;
+}
+
+// কী থাকলে ইউটিউব, না থাকলে জামেন্ডো, তাও না থাকলে অডিয়াস
+function homeSource() {
+  return YT_KEY ? "youtube" : JAMENDO_ID ? "jamendo" : "audius";
 }
 
 /* =====================================================
    গানের UI অংশ (সারি, কার্ড, ফিড আইটেম)
    ===================================================== */
+const plusAction = (song) => ({ icon: "plus", label: "প্লেলিস্টে যোগ করুন", fn: () => addToPlaylist(song) });
+
+function songActions(song) {
+  const a = [plusAction(song)];
+  if (song.download) a.push({ icon: "download", label: "ডাউনলোড", fn: () => openLink(song.download) });
+  return a;
+}
+
 function songRow(song, list, index, actions) {
   const play = () => playQueue(list, index);
+  const sub = h("div", { class: "sub" }, song.channel || "");
+  if (/^https?:\/\//.test(song.license || "")) {
+    sub.append(
+      " · ",
+      h("a", { href: song.license, target: "_blank", rel: "noopener noreferrer", text: "লাইসেন্স", onclick: (e) => e.stopPropagation() })
+    );
+  }
   const row = h(
     "div",
     { class: "row", "data-id": song.id },
@@ -207,19 +421,12 @@ function songRow(song, list, index, actions) {
       { class: "thumb", onclick: play },
       h("img", { src: song.thumbnail || FALLBACK, alt: "", loading: "lazy", onerror: imgFallback })
     ),
-    h(
-      "div",
-      { class: "info", onclick: play },
-      h("div", { class: "title", text: song.title }),
-      h("div", { class: "sub", text: song.channel || "" })
-    ),
+    h("div", { class: "info", onclick: play }, h("div", { class: "title", text: song.title }), sub),
     h("div", { class: "acts" }, (actions || []).map((a) => btn(a.icon, a.label, a.fn)))
   );
   if (current() && current().id === song.id) row.classList.add("now");
   return row;
 }
-
-const plusAction = (song) => ({ icon: "plus", label: "প্লেলিস্টে যোগ করুন", fn: () => addToPlaylist(song) });
 
 function card(song, list, index) {
   return h(
@@ -255,7 +462,7 @@ function feedItem(song, list, index) {
         h("div", { class: "title", text: song.title }),
         h("div", { class: "sub", text: song.channel || "" })
       ),
-      btn("plus", "প্লেলিস্টে যোগ করুন", () => addToPlaylist(song))
+      songActions(song).map((a) => btn(a.icon, a.label, a.fn))
     )
   );
 }
@@ -263,6 +470,12 @@ function feedItem(song, list, index) {
 function markNow() {
   const id = current() ? current().id : null;
   $$(".row[data-id]").forEach((r) => r.classList.toggle("now", r.dataset.id === id));
+}
+
+function segButtons(map, active, onPick) {
+  return Object.entries(map).map(([key, name]) =>
+    h("button", { class: "seg-btn" + (key === active ? " on" : ""), type: "button", text: name, onclick: () => onPick(key) })
+  );
 }
 
 /* =====================================================
@@ -285,18 +498,20 @@ function go(name) {
 }
 
 /* ---------- হোম ---------- */
-let homeRegion = null;
+let homeKey = null;
 
 async function loadHome() {
   const hr = new Date().getHours();
   $("#hero-hi").textContent =
     hr < 5 ? "শুভ রাত্রি" : hr < 12 ? "সুপ্রভাত" : hr < 16 ? "শুভ দুপুর" : hr < 19 ? "শুভ বিকেল" : "শুভ সন্ধ্যা";
-  $("#home-region").textContent = "· " + REGIONS[settings.region];
+
+  const src = homeSource();
+  $("#home-region").textContent = "· " + SOURCES[src] + (src === "youtube" ? " · " + REGIONS[settings.region] : "");
 
   const recent = $("#home-recent");
   recent.replaceChildren(
     ...(history.length
-      ? history.slice(0, 6).map((s, i) => songRow(s, history, i, [plusAction(s)]))
+      ? history.slice(0, 6).map((s, i) => songRow(s, history, i, songActions(s)))
       : [empty("এখনো কিছু শোনেননি।")])
   );
 
@@ -307,13 +522,13 @@ async function loadHome() {
       : [empty("প্লেলিস্ট খালি। গানের পাশের + চাপুন।")])
   );
 
-  if (homeRegion === settings.region) return;
+  const key = src + ":" + (src === "youtube" ? settings.region : "");
+  if (homeKey === key) return;
   const box = $("#home-trending");
   loading(box);
   try {
-    const region = settings.region;
-    const songs = await getTrending(region);
-    homeRegion = region;
+    const songs = await getTrending(src, settings.region);
+    homeKey = key;
     box.replaceChildren(
       ...(songs.length ? songs.slice(0, 12).map((s, i) => card(s, songs, i)) : [empty("কিছু পাওয়া যায়নি।")])
     );
@@ -325,31 +540,57 @@ async function loadHome() {
 /* ---------- সার্চ ---------- */
 const SUGGESTIONS = ["বাংলা গান", "লোফাই", "রবীন্দ্রসংগীত", "হিন্দি হিট", "ইংরেজি পপ"];
 
+function renderSearchSource() {
+  $("#search-source").replaceChildren(
+    ...segButtons(SOURCES, searchSource, (key) => {
+      searchSource = key;
+      store.set("searchSource", key);
+      renderSearchSource();
+      if ($("#query").value.trim()) doSearch($("#query").value);
+    })
+  );
+}
+
+let searchToken = 0;
+
 async function doSearch(q) {
   q = (q || "").trim();
   if (!q) return;
   $("#query").value = q;
   const box = $("#search-results");
+  const my = ++searchToken;
   loading(box);
   try {
-    const data = await api("/api/search", { q });
-    const songs = data.songs || [];
+    const songs = await searchSongs(searchSource, q);
+    if (my !== searchToken) return;
     box.replaceChildren(
-      ...(songs.length ? songs.map((s, i) => songRow(s, songs, i, [plusAction(s)])) : [empty("কিছু পাওয়া যায়নি।")])
+      ...(songs.length ? songs.map((s, i) => songRow(s, songs, i, songActions(s))) : [empty("কিছু পাওয়া যায়নি।")])
     );
   } catch (err) {
-    showError(box, err, () => doSearch(q));
+    if (my === searchToken) showError(box, err, () => doSearch(q));
   }
 }
 
 /* ---------- ফিড ---------- */
+let feedSource = null;
 let feedRegion = null;
 let feedToken = 0;
 
 async function loadFeed() {
+  if (!feedSource) feedSource = homeSource();
   if (!feedRegion) feedRegion = settings.region;
+  const src = feedSource;
   const region = feedRegion;
-  $("#feed-chips").replaceChildren(
+
+  $("#feed-sources").replaceChildren(
+    ...segButtons(SOURCES, src, (key) => {
+      feedSource = key;
+      loadFeed();
+    })
+  );
+  const chips = $("#feed-chips");
+  chips.hidden = src !== "youtube";
+  chips.replaceChildren(
     ...Object.entries(REGIONS).map(([code, name]) =>
       h("button", {
         class: "chip" + (code === region ? " on" : ""),
@@ -362,11 +603,12 @@ async function loadFeed() {
       })
     )
   );
+
   const box = $("#feed-list");
   const my = ++feedToken;
   loading(box);
   try {
-    const songs = await getTrending(region);
+    const songs = await getTrending(src, region);
     if (my !== feedToken) return;
     box.replaceChildren(...(songs.length ? songs.map((s, i) => feedItem(s, songs, i)) : [empty("কিছু পাওয়া যায়নি।")]));
   } catch (err) {
@@ -511,67 +753,20 @@ async function onFilesPicked(e) {
   renderLocal();
 }
 
-// ফ্রি গান (ক্রিয়েটিভ কমন্স, Internet Archive)
+// ফ্রি গান: জামেন্ডো
 async function doFree(q) {
   q = (q || "").trim();
   if (!q) return;
   const box = $("#free-list");
   loading(box);
   try {
-    const data = await api("/api/free-music", { q });
-    const items = data.items || [];
-    box.replaceChildren(...(items.length ? items.map(freeRow) : [empty("কিছু পাওয়া যায়নি।")]));
+    const songs = await jamendoSongs({ search: q });
+    box.replaceChildren(
+      ...(songs.length ? songs.map((s, i) => songRow(s, songs, i, songActions(s))) : [empty("কিছু পাওয়া যায়নি।")])
+    );
   } catch (err) {
     showError(box, err, () => doFree(q));
   }
-}
-
-async function resolveFree(item) {
-  const d = await api("/api/free-music", { id: item.id });
-  return {
-    id: "ia:" + item.id,
-    title: item.title,
-    channel: item.creator || "Internet Archive",
-    thumbnail: "",
-    kind: "web",
-    url: d.url,
-  };
-}
-
-function freeRow(item) {
-  const hasLicense = /^https?:\/\//.test(item.license || "");
-  const sub = h("div", { class: "sub" }, item.creator || "অজানা");
-  if (hasLicense) {
-    sub.append(" · ", h("a", { href: item.license, target: "_blank", rel: "noopener noreferrer", text: "লাইসেন্স" }));
-  }
-  return h(
-    "div",
-    { class: "row" },
-    h("div", { class: "thumb" }, h("img", { src: FALLBACK, alt: "" })),
-    h("div", { class: "info" }, h("div", { class: "title", text: item.title }), sub),
-    h(
-      "div",
-      { class: "acts" },
-      btn("play", "চালান", async () => {
-        try {
-          playQueue([await resolveFree(item)], 0);
-        } catch (e) {
-          toast(e.message);
-        }
-      }),
-      btn("download", "ডাউনলোড", async () => {
-        try {
-          const s = await resolveFree(item);
-          const a = h("a", { href: s.url, target: "_blank", rel: "noopener", download: "" });
-          document.body.append(a);
-          a.click();
-          a.remove();
-        } catch (e) {
-          toast(e.message);
-        }
-      })
-    )
-  );
 }
 
 /* ---------- সেটিংস ---------- */
@@ -588,7 +783,7 @@ function renderSettings() {
       onchange: (e) => {
         settings.region = e.target.value;
         saveSettings();
-        homeRegion = null;
+        homeKey = null;
         feedRegion = null;
         toast("সেভ হয়েছে");
       },
@@ -630,7 +825,13 @@ function renderSettings() {
   const clearBtn = (label, fn) => h("button", { class: "btn small ghost", type: "button", text: label, onclick: fn });
 
   $("#settings-body").replaceChildren(
-    group("পছন্দের অঞ্চল (ট্রেন্ডিং গানের জন্য)", region),
+    group(
+      "সংযোগের অবস্থা",
+      h("p", { text: "ইউটিউব: " + (YT_KEY ? "কী বসানো আছে" : "কী নেই (config.js)") }),
+      h("p", { text: "জামেন্ডো: " + (JAMENDO_ID ? "আইডি বসানো আছে" : "আইডি নেই (config.js)") }),
+      h("p", { text: "অডিয়াস: কী লাগে না, চালু" })
+    ),
+    group("পছন্দের অঞ্চল (ইউটিউবের ট্রেন্ডিংয়ের জন্য)", region),
     group("রং", swatches),
     group("থিম", h("div", { class: "seg" }, themeBtn("dark", "ডার্ক"), themeBtn("light", "লাইট"))),
     group(
@@ -664,14 +865,14 @@ function renderSettings() {
     group(
       "সম্পর্কে",
       h("p", {
-        text: "ওয়েব অ্যাপ, সংস্করণ ১.০। ইউটিউবের গান শুধু ইউটিউবের নিজস্ব প্লেয়ারে চলে, ডাউনলোড হয় না। ডাউনলোড শুধু আপনার নিজের ফাইল আর ক্রিয়েটিভ কমন্স লাইসেন্সের ফ্রি গানের জন্য।",
+        text: "ওয়েব অ্যাপ, সংস্করণ ১.১। ইউটিউবের গান শুধু ইউটিউবের নিজস্ব প্লেয়ারে চলে, ডাউনলোড হয় না। ডাউনলোড শুধু আপনার নিজের ফাইল আর জামেন্ডোর যে গানের শিল্পী অনুমতি দিয়েছেন সেগুলোর জন্য।",
       })
     )
   );
 }
 
 /* =====================================================
-   প্লেয়ার (ইউটিউব + নিজের ফাইল + ফ্রি গান)
+   প্লেয়ার (ইউটিউব + নিজের ফাইল + জামেন্ডো + অডিয়াস)
    ===================================================== */
 const player = $("#player");
 const audio = $("#audio");
@@ -757,6 +958,8 @@ async function loadCurrent() {
       if (objectUrl) URL.revokeObjectURL(objectUrl);
       objectUrl = URL.createObjectURL(rec.blob);
       url = objectUrl;
+    } else if (s.kind === "audius") {
+      url = (await getAudiusHost()) + "/v1/tracks/" + encodeURIComponent(s.trackId) + "/stream?app_name=" + APP_NAME;
     }
     if (token !== loadToken) return;
     audio.src = url;
@@ -940,6 +1143,7 @@ function init() {
     e.preventDefault();
     doSearch($("#query").value);
   });
+  renderSearchSource();
   $("#search-chips").replaceChildren(
     ...SUGGESTIONS.map((t) => h("button", { class: "chip", type: "button", text: t, onclick: () => doSearch(t) }))
   );

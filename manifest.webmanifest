@@ -2,7 +2,7 @@
   "name": "ওয়েব অ্যাপ",
   "short_name": "ওয়েব অ্যাপ",
   "description": "গান খুঁজুন, শুনুন, প্লেলিস্ট বানান",
-  "start_url": "/",
+  "start_url": "./",
   "display": "standalone",
   "background_color": "#0b0b12",
   "theme_color": "#0b0b12",
