@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ওয়েব অ্যাপ</title>
+  <link rel="icon" href="images/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <img src="images/logo.svg" alt="logo" width="36" height="36">
+    <h1>ওয়েব অ্যাপ</h1>
+  </header>
+
+  <main>
+    <form id="search-form">
+      <input id="query" type="search" placeholder="গান বা শিল্পীর নাম লিখুন" required>
+      <button type="submit">খুঁজুন</button>
+    </form>
+
+    <p id="status"></p>
+
+    <section id="player-section" hidden>
+      <div class="player-box">
+        <iframe id="player" allow="autoplay; encrypted-media" allowfullscreen></iframe>
+      </div>
+      <p id="now-playing"></p>
+    </section>
+
+    <div class="columns">
+      <section>
+        <h2>ফলাফল</h2>
+        <ul id="results" class="list"></ul>
+      </section>
+      <section>
+        <h2>আমার প্লেলিস্ট</h2>
+        <ul id="playlist" class="list"></ul>
+      </section>
+    </div>
+  </main>
+
+  <script src="script.js"></script>
+</body>
+</html>
